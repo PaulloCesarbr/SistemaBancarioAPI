@@ -85,7 +85,7 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-// Habilita servir o Frontend (wwwroot/index.html).
+// Habilita servir o Frontend
 app.UseDefaultFiles();
 app.UseStaticFiles();
 
