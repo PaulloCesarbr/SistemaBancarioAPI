@@ -1,0 +1,6 @@
+@SistemaBancarioAPI_HostAddress = http://localhost:5208
+
+GET {{SistemaBancarioAPI_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
