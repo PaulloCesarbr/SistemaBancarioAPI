@@ -79,7 +79,7 @@
                             <form onsubmit="criarContaBancaria(event)">
                                 <div class="mb-2">
                                     <label class="form-label">Número da Conta</label>
-                                    <input type="text" id="numeroConta" class="form-control" placeholder="Ex: 12345-6" required>
+                                    <input type="text" id="numeroConta" class="form-control" placeholder="Ex: 12345-6" maxlength="12" oninput="mascaraConta(this)" required>
                                 </div>
                                 <div class="mb-2">
                                     <label class="form-label">Tipo de Conta</label>
@@ -91,7 +91,7 @@
                                 </div>
                                 <div class="mb-3">
                                     <label class="form-label">Depósito Inicial (R$)</label>
-                                    <input type="number" step="0.01" id="saldoInicial" class="form-control" value="0.00" required>
+                                    <input type="text" id="saldoInicial" class="form-control" value="0,00" oninput="mascaraMoeda(this)" required>
                                 </div>
                                 <button type="submit" class="btn btn-primary w-100">Cadastrar Conta</button>
                             </form>
@@ -107,7 +107,7 @@
                             </div>
                             <div class="mb-3">
                                 <label class="form-label">Valor (R$)</label>
-                                <input type="number" step="0.01" id="valorOperacao" class="form-control" placeholder="0.00">
+                                <input type="text" id="valorOperacao" class="form-control" placeholder="0,00" oninput="mascaraMoeda(this)">
                             </div>
                             <div class="d-flex">
                                 <button type="button" class="btn btn-success w-50" onclick="executarTransacao('depositar')">Depositar</button>
@@ -159,232 +159,275 @@
         </div>
     </div>
     <script>
-            var apiUrl = '/api';
+                    var apiUrl = '/api';
+                    var tokenSessao = null;
 
-            function alternarTema() {
-                document.body.classList.toggle('dark-mode');
-                var isDark = document.body.classList.contains('dark-mode');
-                localStorage.setItem('temaEscuro', isDark ? '1' : '0');
-                document.getElementById('btnTema').textContent = isDark ? 'Modo Claro' : 'Modo Escuro';
-            }
+                    function mascaraConta(campo) {
+                        var limpo = campo.value.replace(/\D/g, '');
+                        if (limpo.length > 1) {
+                            campo.value = limpo.slice(0, -1) + '-' + limpo.slice(-1);
+                        } else {
+                            campo.value = limpo;
+                        }
+                    }
 
-            if (localStorage.getItem('temaEscuro') === '1') {
-                document.body.classList.add('dark-mode');
-                document.getElementById('btnTema').textContent = 'Modo Claro';
-            }
+                    function mascaraMoeda(campo) {
+                        var limpo = campo.value.replace(/\D/g, '');
+                        if (!limpo) {
+                            campo.value = '0,00';
+                            return;
+                        }
+                        var numero = (parseInt(limpo, 10) / 100).toFixed(2);
+                        var partes = numero.split('.');
+                        partes[0] = partes[0].replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+                        campo.value = partes.join(',');
+                    }
 
-            function trocarAba(aba) {
-                if (aba === 'login') {
-                    document.getElementById('tabLogin').classList.remove('d-none');
-                    document.getElementById('tabRegistro').classList.add('d-none');
-                    document.getElementById('btnTabLogin').classList.add('active');
-                    document.getElementById('btnTabRegistro').classList.remove('active');
-                } else {
-                    document.getElementById('tabRegistro').classList.remove('d-none');
-                    document.getElementById('tabLogin').classList.add('d-none');
-                    document.getElementById('btnTabRegistro').classList.add('active');
-                    document.getElementById('btnTabLogin').classList.remove('active');
-                }
-            }
+                    function converterMoedaParaFloat(valorTexto) {
+                        if (!valorTexto) return 0;
+                        var limpo = valorTexto.replace(/\./g, '').replace(',', '.');
+                        return parseFloat(limpo) || 0;
+                    }
 
-            function mostrarAlerta(mensagem, tipo) {
-                if (!tipo) tipo = 'success';
-                var alerta = document.getElementById('alerta');
-                alerta.className = 'alert alert-' + tipo;
-                alerta.textContent = mensagem;
-                alerta.classList.remove('d-none');
-                setTimeout(function () { alerta.classList.add('d-none'); }, 5000);
-            }
+                    function formatarBRL(valor) {
+                        return Number(valor).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+                    }
 
-            function obterHeaders() {
-                return {
-                    'Content-Type': 'application/json',
-                    'Authorization': 'Bearer ' + localStorage.getItem('jwtToken')
-                };
-            }
+                    function alternarTema() {
+                        document.body.classList.toggle('dark-mode');
+                        var isDark = document.body.classList.contains('dark-mode');
+                        localStorage.setItem('temaEscuro', isDark ? '1' : '0');
+                        document.getElementById('btnTema').textContent = isDark ? 'Modo Claro' : 'Modo Escuro';
+                    }
 
-            async function registrarUsuario(e) {
-                e.preventDefault();
-                var body = {
-                    nome: document.getElementById('regNome').value,
-                    email: document.getElementById('regEmail').value,
-                    senha: document.getElementById('regSenha').value
-                };
-                var res = await fetch(apiUrl + '/auth/registrar', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body)
-                });
-                var data = await res.json();
-                if (res.ok) {
-                    mostrarAlerta(data.mensagem, 'success');
-                    trocarAba('login');
-                } else {
-                    mostrarAlerta(data.mensagem || 'Erro ao cadastrar.', 'danger');
-                }
-            }
+                    if (localStorage.getItem('temaEscuro') === '1') {
+                        document.body.classList.add('dark-mode');
+                        document.getElementById('btnTema').textContent = 'Modo Claro';
+                    }
 
-            async function fazerLogin(e) {
-                e.preventDefault();
-                var body = {
-                    email: document.getElementById('loginEmail').value,
-                    senha: document.getElementById('loginSenha').value
-                };
-                var res = await fetch(apiUrl + '/auth/login', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(body)
-                });
-                var data = await res.json();
-                if (res.ok) {
-                    localStorage.setItem('jwtToken', data.token);
-                    iniciarDashboard();
-                } else {
-                    mostrarAlerta(data.mensagem || 'Falha no login.', 'danger');
-                }
-            }
+                    function trocarAba(aba) {
+                        if (aba === 'login') {
+                            document.getElementById('tabLogin').classList.remove('d-none');
+                            document.getElementById('tabRegistro').classList.add('d-none');
+                            document.getElementById('btnTabLogin').classList.add('active');
+                            document.getElementById('btnTabRegistro').classList.remove('active');
+                        } else {
+                            document.getElementById('tabRegistro').classList.remove('d-none');
+                            document.getElementById('tabLogin').classList.add('d-none');
+                            document.getElementById('btnTabRegistro').classList.add('active');
+                            document.getElementById('btnTabLogin').classList.remove('active');
+                        }
+                    }
 
-            function logout() {
-                localStorage.removeItem('jwtToken');
-                location.reload();
-            }
+                    function mostrarAlerta(mensagem, tipo) {
+                        if (!tipo) tipo = 'success';
+                        var alerta = document.getElementById('alerta');
+                        alerta.className = 'alert alert-' + tipo;
+                        alerta.textContent = mensagem;
+                        alerta.classList.remove('d-none');
+                        setTimeout(function () { alerta.classList.add('d-none'); }, 5000);
+                    }
 
-            function iniciarDashboard() {
-                document.getElementById('telaAuth').classList.add('d-none');
-                document.getElementById('telaDashboard').classList.remove('d-none');
-                document.getElementById('btnSair').classList.remove('d-none');
-                carregarContas();
-            }
+                    function obterHeaders() {
+                        return {
+                            'Content-Type': 'application/json',
+                            'Authorization': 'Bearer ' + tokenSessao
+                        };
+                    }
 
-            async function carregarContas() {
-                var res = await fetch(apiUrl + '/contas', { headers: obterHeaders() });
-                if (res.status === 401) return logout();
-                var contas = await res.json();
-                var tbody = document.getElementById('tabelaContas');
-                var select = document.getElementById('contaOperacaoId');
-                tbody.innerHTML = '';
-                select.innerHTML = '';
+                    async function registrarUsuario(e) {
+                        e.preventDefault();
+                        var body = {
+                            nome: document.getElementById('regNome').value,
+                            email: document.getElementById('regEmail').value,
+                            senha: document.getElementById('regSenha').value
+                        };
+                        try {
+                            var res = await fetch(apiUrl + '/auth/registrar', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(body)
+                            });
+                            var data = await res.json();
+                            if (res.ok) {
+                                mostrarAlerta(data.mensagem, 'success');
+                                trocarAba('login');
+                            } else {
+                                mostrarAlerta(data.mensagem || 'Erro ao cadastrar.', 'danger');
+                            }
+                        } catch (err) {
+                            mostrarAlerta('Erro ao conectar com o servidor.', 'danger');
+                        }
+                    }
 
-                contas.forEach(function (c) {
-                    var tr = document.createElement('tr');
-                    tr.innerHTML =
-                        '<td>' + c.id + '</td>' +
-                        '<td>' + c.numeroConta + '</td>' +
-                        '<td><span class="badge">' + c.tipoConta + '</span></td>' +
-                        '<td class="fw-bold text-success">R$ ' + c.saldo.toFixed(2) + '</td>' +
-                        '<td>' +
-                            '<button type="button" class="btn btn-sm btn-outline-primary me-1" onclick="carregarExtrato(' + c.id + ')">Extrato</button>' +
-                            '<button type="button" class="btn btn-sm btn-outline-warning me-1" onclick="alterarTipoConta(' + c.id + ')">Alterar Tipo</button>' +
-                            '<button type="button" class="btn btn-sm btn-outline-danger" onclick="excluirConta(' + c.id + ')">Excluir</button>' +
-                        '</td>';
-                    tbody.appendChild(tr);
+                    async function fazerLogin(e) {
+                        e.preventDefault();
+                        var body = {
+                            email: document.getElementById('loginEmail').value,
+                            senha: document.getElementById('loginSenha').value
+                        };
+                        try {
+                            var res = await fetch(apiUrl + '/auth/login', {
+                                method: 'POST',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify(body)
+                            });
+                            var data = await res.json();
+                            if (res.ok) {
+                                tokenSessao = data.token;
+                                iniciarDashboard();
+                            } else {
+                                mostrarAlerta(data.mensagem || 'Falha no login.', 'danger');
+                            }
+                        } catch (err) {
+                            mostrarAlerta('Erro ao conectar com o servidor.', 'danger');
+                        }
+                    }
 
-                    var option = document.createElement('option');
-                    option.value = c.id;
-                    option.textContent = 'Conta ' + c.numeroConta + ' (' + c.tipoConta + ') - R$ ' + c.saldo.toFixed(2);
-                    select.appendChild(option);
-                });
+                    function logout() {
+                        tokenSessao = null;
+                        location.reload();
+                    }
 
-                if (contas.length > 0) carregarExtrato(contas[0].id);
-            }
+                    function iniciarDashboard() {
+                        document.getElementById('telaAuth').classList.add('d-none');
+                        document.getElementById('telaDashboard').classList.remove('d-none');
+                        document.getElementById('btnSair').classList.remove('d-none');
+                        carregarContas();
+                    }
 
-            async function criarContaBancaria(e) {
-                e.preventDefault();
-                var body = {
-                    numeroConta: document.getElementById('numeroConta').value,
-                    tipoConta: parseInt(document.getElementById('tipoConta').value),
-                    saldoInicial: parseFloat(document.getElementById('saldoInicial').value)
-                };
-                var res = await fetch(apiUrl + '/contas', {
-                    method: 'POST',
-                    headers: obterHeaders(),
-                    body: JSON.stringify(body)
-                });
-                if (res.ok) {
-                    mostrarAlerta('Conta bancária criada com sucesso!');
-                    document.getElementById('numeroConta').value = '';
-                    document.getElementById('saldoInicial').value = '0.00';
-                    carregarContas();
-                } else {
-                    var err = await res.json();
-                    mostrarAlerta(err.mensagem || 'Erro ao criar conta.', 'danger');
-                }
-            }
+                    async function carregarContas() {
+                        var res = await fetch(apiUrl + '/contas', { headers: obterHeaders() });
+                        if (res.status === 401) return logout();
+                        var contas = await res.json();
+                        var tbody = document.getElementById('tabelaContas');
+                        var select = document.getElementById('contaOperacaoId');
+                        tbody.innerHTML = '';
+                        select.innerHTML = '';
 
-            async function alterarTipoConta(id) {
-                var novoTipo = prompt('Digite o novo tipo (1 = Corrente, 2 = Poupança, 3 = Empresarial):');
-                var tipoInt = parseInt(novoTipo);
-                if (tipoInt !== 1 && tipoInt !== 2 && tipoInt !== 3) return;
-                var res = await fetch(apiUrl + '/contas/' + id, {
-                    method: 'PUT',
-                    headers: obterHeaders(),
-                    body: JSON.stringify({ tipoConta: tipoInt })
-                });
-                if (res.ok) {
-                    mostrarAlerta('Tipo de conta atualizado!');
-                    carregarContas();
-                }
-            }
+                        contas.forEach(function (c) {
+                            var tr = document.createElement('tr');
+                            tr.innerHTML =
+                                '<td>' + c.id + '</td>' +
+                                '<td>' + c.numeroConta + '</td>' +
+                                '<td><span class="badge">' + c.tipoConta + '</span></td>' +
+                                '<td class="fw-bold text-success">' + formatarBRL(c.saldo) + '</td>' +
+                                '<td>' +
+                                    '<button type="button" class="btn btn-sm btn-outline-primary me-1" onclick="carregarExtrato(' + c.id + ')">Extrato</button>' +
+                                    '<button type="button" class="btn btn-sm btn-outline-warning me-1" onclick="alterarTipoConta(' + c.id + ')">Alterar Tipo</button>' +
+                                    '<button type="button" class="btn btn-sm btn-outline-danger" onclick="excluirConta(' + c.id + ')">Excluir</button>' +
+                                '</td>';
+                            tbody.appendChild(tr);
 
-            async function excluirConta(id) {
-                if (!confirm('Deseja realmente encerrar esta conta?')) return;
-                var res = await fetch(apiUrl + '/contas/' + id, {
-                    method: 'DELETE',
-                    headers: obterHeaders()
-                });
-                if (res.ok) {
-                    mostrarAlerta('Conta excluída com sucesso!');
-                    carregarContas();
-                } else {
-                    var err = await res.json();
-                    mostrarAlerta(err.mensagem || 'Erro ao excluir conta.', 'danger');
-                }
-            }
+                            var option = document.createElement('option');
+                            option.value = c.id;
+                            option.textContent = 'Conta ' + c.numeroConta + ' (' + c.tipoConta + ') - ' + formatarBRL(c.saldo);
+                            select.appendChild(option);
+                        });
 
-            async function executarTransacao(tipo) {
-                var contaId = parseInt(document.getElementById('contaOperacaoId').value);
-                var valor = parseFloat(document.getElementById('valorOperacao').value);
-                if (!contaId || isNaN(valor) || valor <= 0) return mostrarAlerta('Informe um valor válido.', 'warning');
+                        if (contas.length > 0) carregarExtrato(contas[0].id);
+                    }
 
-                var res = await fetch(apiUrl + '/transacoes/' + tipo, {
-                    method: 'POST',
-                    headers: obterHeaders(),
-                    body: JSON.stringify({ contaId: contaId, valor: valor })
-                });
-                var data = await res.json();
-                if (res.ok) {
-                    mostrarAlerta(data.tipo + ' de R$ ' + data.valor.toFixed(2) + ' realizado! Taxa: R$ ' + data.taxaAplicada.toFixed(2) + '. Novo Saldo: R$ ' + data.novoSaldo.toFixed(2));
-                    document.getElementById('valorOperacao').value = '';
-                    carregarContas();
-                    carregarExtrato(contaId);
-                } else {
-                    mostrarAlerta(data.mensagem || 'Erro na operação.', 'danger');
-                }
-            }
+                    async function criarContaBancaria(e) {
+                        e.preventDefault();
+                        var numConta = document.getElementById('numeroConta').value;
+                        if (!/^\d+-\d$/.test(numConta)) {
+                            return mostrarAlerta('Informe o número da conta com dígito verificador (Ex: 12345-6).', 'warning');
+                        }
 
-            async function carregarExtrato(contaId) {
-                var res = await fetch(apiUrl + '/transacoes/extrato/' + contaId, { headers: obterHeaders() });
-                if (!res.ok) return;
-                var transacoes = await res.json();
-                var tbody = document.getElementById('tabelaExtrato');
-                tbody.innerHTML = '';
-                if (transacoes.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="4" class="text-center text-muted">Nenhuma transação registrada.</td></tr>';
-                    return;
-                }
-                transacoes.forEach(function (t) {
-                    var cor = t.tipo === 'Deposito' ? 'text-success' : 'text-danger';
-                    var tr = document.createElement('tr');
-                    tr.innerHTML =
-                        '<td>' + new Date(t.dataHora).toLocaleString('pt-BR') + '</td>' +
-                        '<td class="fw-bold ' + cor + '">' + t.tipo + '</td>' +
-                        '<td>R$ ' + t.valor.toFixed(2) + '</td>' +
-                        '<td>R$ ' + t.taxaAplicada.toFixed(2) + '</td>';
-                    tbody.appendChild(tr);
-                });
-            }
+                        var body = {
+                            numeroConta: numConta,
+                            tipoConta: parseInt(document.getElementById('tipoConta').value),
+                            saldoInicial: converterMoedaParaFloat(document.getElementById('saldoInicial').value)
+                        };
+                        var res = await fetch(apiUrl + '/contas', {
+                            method: 'POST',
+                            headers: obterHeaders(),
+                            body: JSON.stringify(body)
+                        });
+                        if (res.ok) {
+                            mostrarAlerta('Conta bancária criada com sucesso!');
+                            document.getElementById('numeroConta').value = '';
+                            document.getElementById('saldoInicial').value = '0,00';
+                            carregarContas();
+                        } else {
+                            var err = await res.json();
+                            mostrarAlerta(err.mensagem || 'Erro ao criar conta.', 'danger');
+                        }
+                    }
 
-            if (localStorage.getItem('jwtToken')) iniciarDashboard();
+                    async function alterarTipoConta(id) {
+                        var novoTipo = prompt('Digite o novo tipo (1 = Corrente, 2 = Poupança, 3 = Empresarial):');
+                        var tipoInt = parseInt(novoTipo);
+                        if (tipoInt !== 1 && tipoInt !== 2 && tipoInt !== 3) return;
+                        var res = await fetch(apiUrl + '/contas/' + id, {
+                            method: 'PUT',
+                            headers: obterHeaders(),
+                            body: JSON.stringify({ tipoConta: tipoInt })
+                        });
+                        if (res.ok) {
+                            mostrarAlerta('Tipo de conta atualizado!');
+                            carregarContas();
+                        }
+                    }
+
+                    async function excluirConta(id) {
+                        if (!confirm('Deseja realmente encerrar esta conta?')) return;
+                        var res = await fetch(apiUrl + '/contas/' + id, {
+                            method: 'DELETE',
+                            headers: obterHeaders()
+                        });
+                        if (res.ok) {
+                            mostrarAlerta('Conta excluída com sucesso!');
+                            carregarContas();
+                        } else {
+                            var err = await res.json();
+                            mostrarAlerta(err.mensagem || 'Erro ao excluir conta.', 'danger');
+                        }
+                    }
+
+                    async function executarTransacao(tipo) {
+                        var contaId = parseInt(document.getElementById('contaOperacaoId').value);
+                        var valor = converterMoedaParaFloat(document.getElementById('valorOperacao').value);
+                        if (!contaId || valor <= 0) return mostrarAlerta('Informe um valor válido.', 'warning');
+
+                        var res = await fetch(apiUrl + '/transacoes/' + tipo, {
+                            method: 'POST',
+                            headers: obterHeaders(),
+                            body: JSON.stringify({ contaId: contaId, valor: valor })
+                        });
+                        var data = await res.json();
+                        if (res.ok) {
+                            mostrarAlerta(data.tipo + ' de ' + formatarBRL(data.valor) + ' realizado! Taxa: ' + formatarBRL(data.taxaAplicada) + '. Novo Saldo: ' + formatarBRL(data.novoSaldo));
+                            document.getElementById('valorOperacao').value = '';
+                            carregarContas();
+                            carregarExtrato(contaId);
+                        } else {
+                            mostrarAlerta(data.mensagem || 'Erro na operação.', 'danger');
+                        }
+                    }
+
+                    async function carregarExtrato(contaId) {
+                        var res = await fetch(apiUrl + '/transacoes/extrato/' + contaId, { headers: obterHeaders() });
+                        if (!res.ok) return;
+                        var transacoes = await res.json();
+                        var tbody = document.getElementById('tabelaExtrato');
+                        tbody.innerHTML = '';
+                        if (transacoes.length === 0) {
+                            tbody.innerHTML = 'Nenhuma transação registrada.';
+                            return;
+                        }
+                        transacoes.forEach(function (t) {
+                            var cor = t.tipo === 'Deposito' ? 'text-success' : 'text-danger';
+                            var tr = document.createElement('tr');
+                            tr.innerHTML =
+                                '' + new Date(t.dataHora).toLocaleString('pt-BR') + '' +
+                                '' + t.tipo + '' +
+                                '' + formatarBRL(t.valor) + '' +
+                                '' + formatarBRL(t.taxaAplicada) + '';
+                            tbody.appendChild(tr);
+                        });
+                    }
     </script>
 </body>
 </html>
