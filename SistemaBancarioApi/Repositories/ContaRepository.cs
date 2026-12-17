@@ -27,6 +27,11 @@ namespace SistemaBancarioAPI.Repositories
                 .FirstOrDefaultAsync(c => c.id == id);
         }
 
+        public async Task<bool> existePorNumeroContaAsync(string numeroConta)
+        {
+            return await _context.Contas.AnyAsync(c => c.numeroConta == numeroConta);
+        }
+
         public async Task adicionarAsync(Conta conta)
         {
             await _context.Contas.AddAsync(conta);

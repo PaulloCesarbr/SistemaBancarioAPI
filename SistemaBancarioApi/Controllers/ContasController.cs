@@ -18,17 +18,13 @@ namespace SistemaBancarioAPI.Controllers
             _contaService = contaService;
         }
 
-        private int obterUsuarioLogadoId()
-        {
-            var claim = User.FindFirst(ClaimTypes.NameIdentifier)?.Value;
-            return int.Parse(claim!);
-        }
+        private int obterUsuarioLogadoId() =>
+            int.Parse(User.FindFirst(ClaimTypes.NameIdentifier)!.Value);
 
         [HttpGet]
         public async Task<IActionResult> getMinhasContas()
         {
-            int usuarioId = obterUsuarioLogadoId();
-            var contas = await _contaService.listarContasDoUsuarioAsync(usuarioId);
+            var contas = await _contaService.listarContasDoUsuarioAsync(obterUsuarioLogadoId());
             return Ok(contas);
         }
 
@@ -37,8 +33,7 @@ namespace SistemaBancarioAPI.Controllers
         {
             try
             {
-                int usuarioId = obterUsuarioLogadoId();
-                var conta = await _contaService.obterContaPorIdAsync(id, usuarioId);
+                var conta = await _contaService.obterContaPorIdAsync(id, obterUsuarioLogadoId());
                 return Ok(conta);
             }
             catch (KeyNotFoundException ex) { return NotFound(new { mensagem = ex.Message }); }
@@ -50,11 +45,10 @@ namespace SistemaBancarioAPI.Controllers
         {
             try
             {
-                int usuarioId = obterUsuarioLogadoId();
-                var contaCriada = await _contaService.criarContaAsync(dto, usuarioId);
+                var contaCriada = await _contaService.criarContaAsync(dto, obterUsuarioLogadoId());
                 return CreatedAtAction(nameof(getContaPorId), new { id = contaCriada.id }, contaCriada);
             }
-            catch (Exception ex) { return BadRequest(new { mensagem = ex.Message }); }
+            catch (InvalidOperationException ex) { return BadRequest(new { mensagem = ex.Message }); }
         }
 
         [HttpPut("{id}")]
@@ -62,8 +56,7 @@ namespace SistemaBancarioAPI.Controllers
         {
             try
             {
-                int usuarioId = obterUsuarioLogadoId();
-                var contaAtualizada = await _contaService.atualizarContaAsync(id, dto, usuarioId);
+                var contaAtualizada = await _contaService.atualizarContaAsync(id, dto, obterUsuarioLogadoId());
                 return Ok(contaAtualizada);
             }
             catch (KeyNotFoundException ex) { return NotFound(new { mensagem = ex.Message }); }
@@ -75,8 +68,7 @@ namespace SistemaBancarioAPI.Controllers
         {
             try
             {
-                int usuarioId = obterUsuarioLogadoId();
-                await _contaService.deletarContaAsync(id, usuarioId);
+                await _contaService.deletarContaAsync(id, obterUsuarioLogadoId());
                 return NoContent();
             }
             catch (KeyNotFoundException ex) { return NotFound(new { mensagem = ex.Message }); }

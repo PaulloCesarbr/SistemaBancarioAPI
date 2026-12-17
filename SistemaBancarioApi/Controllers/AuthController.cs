@@ -1,10 +1,5 @@
-﻿using System.Security.Cryptography;
-using System.Text;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using SistemaBancarioAPI.Data;
+﻿using Microsoft.AspNetCore.Mvc;
 using SistemaBancarioAPI.DTOs;
-using SistemaBancarioAPI.Models;
 using SistemaBancarioAPI.Services;
 
 namespace SistemaBancarioAPI.Controllers
@@ -13,59 +8,39 @@ namespace SistemaBancarioAPI.Controllers
     [Route("api/[controller]")]
     public class AuthController : ControllerBase
     {
-        private readonly AppDbContext _context;
-        private readonly TokenService _tokenService;
+        private readonly IAuthService _authService;
 
-        public AuthController(AppDbContext context, TokenService tokenService)
+        public AuthController(IAuthService authService)
         {
-            _context = context;
-            _tokenService = tokenService;
+            _authService = authService;
         }
 
         [HttpPost("registrar")]
         public async Task<IActionResult> registrar([FromBody] RegistroUsuarioDTO dto)
         {
-            if (await _context.Usuarios.AnyAsync(u => u.email == dto.email))
-                return BadRequest(new { mensagem = "E-mail já cadastrado." });
-
-            var usuario = new Usuario
+            try
             {
-                nome = dto.nome,
-                email = dto.email,
-                senhaHash = gerarHash(dto.senha),
-                perfil = "Cliente"
-            };
-
-            _context.Usuarios.Add(usuario);
-            await _context.SaveChangesAsync();
-
-            return StatusCode(201, new { mensagem = "Cliente cadastrado com sucesso!", usuarioId = usuario.id });
+                var usuarioId = await _authService.registrarUsuarioAsync(dto);
+                return StatusCode(201, new { mensagem = "Cliente cadastrado com sucesso!", usuarioId });
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(new { mensagem = ex.Message });
+            }
         }
 
         [HttpPost("login")]
         public async Task<IActionResult> login([FromBody] LoginDTO dto)
         {
-            var senhaHash = gerarHash(dto.senha);
-            var usuario = await _context.Usuarios
-                .FirstOrDefaultAsync(u => u.email == dto.email && u.senhaHash == senhaHash);
-
-            if (usuario == null)
-                return Unauthorized(new { mensagem = "E-mail ou senha inválidos." });
-
-            var token = _tokenService.gerarToken(usuario);
-
-            return Ok(new
+            try
             {
-                token = token,
-                usuario = new { usuario.id, usuario.nome, usuario.email, usuario.perfil }
-            });
-        }
-
-        private string gerarHash(string senha)
-        {
-            using var sha256 = SHA256.Create();
-            var bytes = sha256.ComputeHash(Encoding.UTF8.GetBytes(senha));
-            return Convert.ToBase64String(bytes);
+                var resultado = await _authService.autenticarUsuarioAsync(dto);
+                return Ok(resultado);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                return Unauthorized(new { mensagem = ex.Message });
+            }
         }
     }
 }

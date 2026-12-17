@@ -33,6 +33,12 @@ namespace SistemaBancarioAPI.Services
 
         public async Task<ContaResponseDTO> criarContaAsync(CriarContaDTO dto, int usuarioId)
         {
+            if (await _contaRepository.existePorNumeroContaAsync(dto.numeroConta))
+                throw new InvalidOperationException("Já existe uma conta cadastrada com este número.");
+
+            if (dto.saldoInicial < 0)
+                throw new InvalidOperationException("O saldo inicial não pode ser negativo.");
+
             var novaConta = new Conta
             {
                 numeroConta = dto.numeroConta,
